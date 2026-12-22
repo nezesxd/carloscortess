@@ -140,11 +140,10 @@ if (form) form.addEventListener('submit', async (e) => {
         }
     }
 
-    const data = dataInput?.value;
-    if (!data) {
-        mostrarNotificacao('Selecione uma data para entrar na fila.', 'error');
-        return;
-    }
+    // A fila do cliente é sempre a do dia atual (horário de Brasília).
+    // Não confiamos no valor do campo exibido no navegador.
+    const data = dataHojeBrasil();
+    if (dataInput) dataInput.value = data;
     // VERIFICAÇÃO DE DATA BLOQUEADA
     const datasRef = collection(db, "datas_indisponiveis");
     const bloqueioQuery = query(datasRef, where("data", "==", data));
@@ -184,8 +183,8 @@ if (form) form.addEventListener('submit', async (e) => {
         mostrarNotificacao("Você entrou na fila com sucesso!", "success");
         form.reset();
 
-        // Define a data de volta para a que o usuário estava olhando
-        if (dataInput) dataInput.value = data;
+        // Mantém a data de hoje visível após limpar o formulário.
+        if (dataInput) dataInput.value = dataHojeBrasil();
 
     } catch (error) {
         console.error("Erro ao entrar na fila: ", error);
@@ -195,14 +194,30 @@ if (form) form.addEventListener('submit', async (e) => {
 });
 
 // Inicialização
-const hoje = dataHojeBrasil();
 iniciarVerificacaoModoFeriado(db);
-if (dataInput) {
-    dataInput.value = hoje;
-    escutarFila(hoje);
-    // Atualiza a fila se o cliente mudar a data no calendário
-    dataInput.addEventListener('change', (e) => escutarFila(e.target.value));
+
+// O campo é apenas informativo: o cliente não escolhe outra data.
+let dataFilaEscutada = '';
+function atualizarFilaDeHoje() {
+    const hoje = dataHojeBrasil();
+    if (dataInput) {
+        dataInput.value = hoje;
+        dataInput.disabled = true;
+    }
+    // Se a página permanecer aberta durante a virada do dia, passa a ouvir
+    // automaticamente a fila do novo dia.
+    if (hoje !== dataFilaEscutada) {
+        dataFilaEscutada = hoje;
+        escutarFila(hoje);
+    }
 }
+
+atualizarFilaDeHoje();
+window.addEventListener('focus', atualizarFilaDeHoje);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) atualizarFilaDeHoje();
+});
+setInterval(atualizarFilaDeHoje, 60 * 1000);
 carregarServicos();
 
 // ==========================================
